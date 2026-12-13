@@ -1,0 +1,33 @@
+﻿name: Render keep-alive
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render services (prevents 15-min spin-down)
+        run: |
+          for u in https://ff-arena-backend.onrender.com \
+                   https://ff-arena-user.onrender.com \
+                   https://ff-arena-admin.onrender.com; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 90 "$u" || true)
+            echo "$u -> ${code:-000}"
+          done
+
+      - name: Keep repo active (avoids 60-day scheduled workflow disable)
+        run: |
+          git config --global user.name "keepalive-bot"
+          git config --global user.email "keepalive-bot@users.noreply.github.com"
+          git clone --depth 1 "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" repo
+          cd repo
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > last-run.txt
+          git add last-run.txt
+          git diff --cached --quiet || git commit -m "keepalive: update timestamp"
+          git push
